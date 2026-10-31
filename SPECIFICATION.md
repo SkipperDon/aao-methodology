@@ -1,6 +1,6 @@
 # AAO Specification
 ## Autonomous Action Operating Methodology — Complete Specification
-### Version 1.8 | © 2026 Donald Moskaluk | AtMyBoat.com
+### Version 2.5 | © 2026 Donald Moskaluk | AtMyBoat.com
 
 
 > **⚠️ DISCLAIMER — Framework Under Development**
@@ -2714,20 +2714,21 @@ Each round MUST produce a **PASS** or **FAIL** verdict with a list of RULE-IDs a
 **Operator gate (binding):**
 
 - Every round MUST receive an explicit operator `APPROVED` before the next round begins. Silence is not approval.
-- **Sprint Mode:** maximum **1** round.
-- **Default mode:** maximum **3** gated rounds. Rounds 4 and 5 each require an explicit `APPROVED`. **Round 5 is the hard stop.**
+- **Sprint Mode:** maximum **1** round. If the single Sprint Mode round produces a FAIL verdict, the Reviewer escalates per §28.7.3 (hard stop escalation). A new Sprint must be opened for any follow-on attempt.
+- **Default mode:** rounds are numbered **cumulatively per task**, including rounds that follow a Pivot. Rounds 1–3 each require operator `APPROVED`. If Round 3 produces a FAIL, the 3-Round Pivot fires (§28.7.2). Rounds 4 and 5, if any, continue from the Pivot and each require operator `APPROVED`. **Round 5 is the absolute hard stop** — no further rounds are permitted under any circumstances.
 
-The Reviewer MUST present the round verdict to the operator in this format before requesting the next round:
+The Reviewer MUST present the round verdict to the operator using this format:
 
 ```
 ROUND [N] VERDICT: [PASS / FAIL]
 Failures: [RULE-IDs and bug classes — or "none"]
-Test hash: [SHA-256 of locked test — or "not yet locked"]
+Test hashes: [SHA-256 of each locked test file — or "not yet locked"]
 Regressions logged: [BUG-XX entries created — or "none"]
-Proceed to Round [N+1]? Awaiting APPROVED.
 ```
 
-On a PASS verdict, the loop ends; the Reviewer presents the verdict and the task proceeds to the normal AAO close-out (commit summary, documentation, session log).
+On a **PASS** verdict, the loop ends. The Reviewer appends "Loop complete — proceeding to close-out." and the task continues to the normal AAO close-out (commit summary, documentation, session log).
+
+On a **FAIL** verdict, the Reviewer appends "Proceed to Round [N+1]? Awaiting APPROVED." and waits.
 
 ---
 
@@ -2748,9 +2749,9 @@ If the identical error hash, test failure, or syntax breakdown occurs in **two c
 If the codebase is still in a failing state after **3 gated rounds**, the current approach is presumed wrong, not merely incomplete.
 1. The Architect MUST produce a new Phase 1 interpretation of the task.
 2. The operator reviews it and responds `APPROVED`, `REVISE`, or `DENIED`.
-3. On `APPROVED`, the previous work is discarded (reverted via clean git operations) and the loop restarts at Round 1.
-
-The Pivot does not reset the hard stop for the task's session; the operator MAY authorise a fresh loop in a later session.
+3. On `APPROVED`: the previous work is discarded (reverted via clean git operations) and the Builder resumes as **Round 4** (rounds are numbered cumulatively per §28.5 — the counter does not reset).
+4. On `REVISE`: the Architect re-issues the Phase 1 interpretation incorporating the operator's direction; the operator responds again before any build begins.
+5. On `DENIED`: the loop ends immediately. The Reviewer escalates per §28.7.3.
 
 **28.7.3 Hard Stop**
 Round 5 is the absolute limit. There are no exceptions. If the codebase is still failing at Round 5, the Reviewer MUST escalate to the operator with a full failure summary: every round's verdict block, all RULE-IDs hit, all regressions logged, and the Reviewer's assessment of root cause.

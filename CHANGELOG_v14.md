@@ -17,9 +17,9 @@ v2.5 addresses a quality gap in multi-model orchestration: Builders were effecti
 - **§28 Review Loop & Quality Gate** — new normative section (28.1–28.10)
 - **`REVIEW.md`** — new quality enforcement rules file: HIGH failures (Test Alteration, Silent Failure Swallowing, Security Leaks), MEDIUM anti-patterns (Code Duplication, Orthogonal Changes, Over-Engineering), review scope rules, Learned Rules Bank, governance position
 - **Test Immutability Contract** (§28.4) — Reviewer locks approved failing tests by SHA-256 hash; any later change is an automatic HIGH failure
-- **Operator-gated round protocol** (§28.5) — every round needs explicit `APPROVED`; Sprint Mode cap 1 round; default cap 3 gated rounds, rounds 4–5 each separately approved, Round 5 hard stop; standard round verdict block
+- **Operator-gated round protocol** (§28.5) — every round needs explicit `APPROVED`; Sprint Mode: 1 round (FAIL → immediate escalation); default: rounds numbered cumulatively, Pivot fires after Round 3 FAIL, rounds 4–5 follow Pivot each gated, Round 5 absolute hard stop; verdict block differentiates PASS (loop complete) from FAIL (awaiting APPROVED)
 - **Duplicate Stop** (§28.7.1) — identical failure in two consecutive rounds freezes the loop and raises an operator question
-- **Pivot protocol** (§28.7.2) — 3 failing rounds trigger an Architect-produced new Phase 1 interpretation; prior work discarded on operator `APPROVED`
+- **Pivot protocol** (§28.7.2) — 3 failing rounds trigger an Architect-produced new Phase 1; on `APPROVED` prior work discarded and Builder resumes as Round 4 (cumulative); on `REVISE` Architect re-issues; on `DENIED` loop ends and escalates
 - **Learned Rules Bank** (§28.8, `REVIEW.md` §4) — agents propose, operator approves, rules versioned with RULE-IDs; seed rules RULE-001 and RULE-002
 - **Session telemetry fields** (§28.9) — `review_rounds`, `pivot_fired`, `rule_hits`
 
