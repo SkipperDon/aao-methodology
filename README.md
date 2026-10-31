@@ -189,6 +189,21 @@ The next module does not begin until Watchdog approves. The governance spec is n
 
 ---
 
+## Quality Gate & Review Loop (§28)
+
+In AAO orchestration, the Builder model produces code but is never trusted to verify its own work, because the context that created a defect is blind to it. Instead, a separate Reviewer — a different model, in a fresh context, loaded with the quality rules in [REVIEW.md](REVIEW.md) — audits only the git diff of each fix cycle against named failure categories such as Test Alteration, Silent Failure Swallowing, and Security Leaks, and returns a PASS/FAIL verdict with rule IDs. Every round of build, test, and audit is gated by an explicit operator `APPROVED`, so no autonomous retry spiral can occur, and any regression the loop uncovers must be logged as a tracked bug before the next round may begin. A test immutability contract locks each approved failing test by hash, which blocks the most common form of quality theatre: a Builder deleting or weakening a failing test to manufacture a green result. The effect is that defects are caught before merge, not after deployment.
+
+**Key protections:**
+- **Test immutability** — the Reviewer locks the approved failing test by SHA-256 hash; any later change is an automatic HIGH failure
+- **Duplicate Stop** — the same failure in two consecutive rounds freezes the loop and raises an operator question
+- **Pivot** — three failing rounds trigger a new Architect-level interpretation of the task; prior work is discarded on operator approval
+- **Hard stop** — Sprint Mode allows 1 round; default mode allows 3 gated rounds, with rounds 4–5 each separately approved and Round 5 as the absolute limit
+- **Learned Rules** — agents may propose new review rules; only the operator can add them to `REVIEW.md`
+
+Full normative protocol: **SPECIFICATION.md §28**.
+
+---
+
 ## What AAO Is Not
 
 - **Not a replacement for human oversight** — AAO defines where humans must remain in the loop, not how to remove them
@@ -337,7 +352,7 @@ The resulting architecture — four layers, immutable base, action whitelist, au
 
 ## Status
 
-**Current version:** 1.9
+**Current version:** 2.5
 **Live site:** https://skipperdon.github.io/AAO-Methodology/
 **Reference implementation:** d3kOS v2.x
 **License:** Apache 2.0
@@ -347,6 +362,7 @@ The resulting architecture — four layers, immutable base, action whitelist, au
 
 | Version | Date | Key Addition |
 |---------|------|-------------|
+| 2.5 | 2026-10-31 | Section 28 — Review Loop & Quality Gate. Multi-agent review loop with operator-gated rounds, test immutability contract, Duplicate Stop, Pivot protocol, Learned Rules Bank, and session telemetry. Builder cannot verify its own work — Reviewer (separate model, fresh context) audits only the git diff against REVIEW.md failure categories. |
 | 2.4 | 2026-10-29 | Section 27 — TokenEconomizer Integration. Experience-driven cost control companion from Microsoft Research / UC Berkeley. Micro-skills, tool pruning, failure-loop intervention. 18.4–30.9% lower mean cost on SWE-Bench. Installation, configuration, and AAO compliance checklist addition documented. |
 | 2.2 | 2026-10-02 | Section 26 — Claude Code Skill-Based Invocation Pattern. Standard skills for AAO methodology and multi-model orchestration; skill file format, installation guide, compliance classification. `claude-code-config/skills/` added with `aao-methodology` and `aao-orchestration` skill files. `claude-code-config/CLAUDE.md` updated to generic template. |
 | 2.1 | 2026-07-23 | Section 25 — Tier Escalation & Verification Protocol. Structured escalation contract (🔺 block), confidence-gated forced stop, per-spec ESCALATE-IF list, adversarial verification pass (distinct from §23.6 Watchdog), escalate-vs-substitute tie-breaker (§25.5.1) and known-limitation pre-approval (§25.5.2). |

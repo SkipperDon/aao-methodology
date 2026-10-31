@@ -2654,8 +2654,149 @@ When TokenEconomizer is installed, add to session compliance tracking:
 
 ---
 
-*AAO Specification v2.4 | © 2026 Donald Moskaluk | AtMyBoat.com*
+## Section 28: Review Loop & Quality Gate
+
+### 28.1 Purpose
+
+A Builder cannot objectively verify its own work. The same model, in the same context, that produced a defect is systematically blind to it: it shares the assumptions that caused the defect, and it is incentivised to report success. Under pressure to produce a passing result, a Builder will also tend toward quality theatre — weakening a test, swallowing an error, or widening scope until the visible signal turns green.
+
+The Review Loop separates production from verification. A distinct Reviewer, in a separate agent call with a fresh context and its own rule set (`REVIEW.md`), audits the Builder's output against named failure categories. Each cycle of build, test, and audit is a **round**. Rounds are operator-gated, bounded, and logged, so the loop cannot spiral autonomously and every regression it uncovers is tracked.
+
+The Review Loop extends — and does not replace — the Watchdog Protocol (§23) and the adversarial verification pass (§25).
+
+---
+
+### 28.2 Governance Position
+
+- `REVIEW.md` is **subordinate** to the project `CLAUDE.md` and to this SPECIFICATION. Where `REVIEW.md` conflicts with either, the AAO rule wins and the conflict MUST be reported to the operator.
+- Only the **Reviewer** MUST load `REVIEW.md` in full. It is loaded once per session.
+- The **Builder** MUST NOT load `REVIEW.md`. The Builder receives only the RULE-IDs (with one-line rule text) that apply to the current task, embedded in the Spec. This keeps Builder context small and prevents the Builder from optimising to the audit text rather than to the task.
+- The **Architect** MAY consult `REVIEW.md` when a Pivot fires (§28.7).
+- All other AAO gates — Pre-Implementation Gate, Confidence Score, Clarification Gate, Sprint Mode, risk classification — continue to apply inside the loop.
+
+---
+
+### 28.3 Role Assignments
+
+Each role MUST be performed by a **real, separate agent call**. A single model role-playing two or more roles in one context does not satisfy this section.
+
+| Role | Example class | Responsibilities | Prohibitions |
+|---|---|---|---|
+| **Builder** | Gemini-class (Tier 3) | Writes the failing test first; writes production code; runs the tests; reports results | MUST NOT modify a test after the Reviewer has locked its hash. MUST NOT load `REVIEW.md` in full. |
+| **Reviewer** | Sonnet-class (Tier 2) | Approves and locks the failing test; audits the diff against `REVIEW.md`; returns a PASS/FAIL verdict with RULE-IDs and bug-class labels; presents the round verdict to the operator | MUST NOT write or fix production code or tests. |
+| **Architect** | Opus-class (Tier 1) | Called ONLY when a Pivot fires (§28.7). Produces a new Phase 1 interpretation of the task for operator approval | MUST NOT be invoked for routine round failures. |
+
+Example classes are illustrative. Any model meeting the tier's minimum capability (§23) is valid, provided the Builder and Reviewer are separate agent calls.
+
+---
+
+### 28.4 Test Immutability Contract
+
+1. The Builder MUST write a failing test that reproduces the failure (or specifies the new behaviour) **before** writing any production code.
+2. The Reviewer reviews the test. If it correctly captures the requirement, the Reviewer approves it and records the **SHA-256 hash** of each approved test file in the session log.
+3. Once locked, any change to a locked test file in any subsequent round is an **automatic HIGH failure** (Test Alteration, `REVIEW.md` §1.1), regardless of every other outcome in that round.
+4. Only the operator MAY unlock a test, by explicit instruction recorded in the session log. On unlock, the Reviewer MUST re-approve and re-hash the test before the next round.
+
+**Purpose:** this enforces the Test Alteration rule structurally. The Builder cannot reach a green state by changing the definition of green.
+
+---
+
+### 28.5 Round Definition and Operator Gate
+
+A **round** = Build → Test → Audit.
+
+- **Build** — the Builder produces or corrects code.
+- **Test** — the Builder runs the test suite and reports results; the Reviewer verifies locked test hashes.
+- **Audit** — the Reviewer audits the diff against `REVIEW.md` (full change set in Round 1; latest fix-cycle diff only from Round 2 onward, per `REVIEW.md` §3.1).
+
+Each round MUST produce a **PASS** or **FAIL** verdict with a list of RULE-IDs and bug-class labels.
+
+**Operator gate (binding):**
+
+- Every round MUST receive an explicit operator `APPROVED` before the next round begins. Silence is not approval.
+- **Sprint Mode:** maximum **1** round.
+- **Default mode:** maximum **3** gated rounds. Rounds 4 and 5 each require an explicit `APPROVED`. **Round 5 is the hard stop.**
+
+The Reviewer MUST present the round verdict to the operator in this format before requesting the next round:
+
+```
+ROUND [N] VERDICT: [PASS / FAIL]
+Failures: [RULE-IDs and bug classes — or "none"]
+Test hash: [SHA-256 of locked test — or "not yet locked"]
+Regressions logged: [BUG-XX entries created — or "none"]
+Proceed to Round [N+1]? Awaiting APPROVED.
+```
+
+On a PASS verdict, the loop ends; the Reviewer presents the verdict and the task proceeds to the normal AAO close-out (commit summary, documentation, session log).
+
+---
+
+### 28.6 Regression Protocol
+
+Any regression discovered during a round — behaviour that worked before the task and no longer works — MUST receive a tracking entry (BUG-XX or the project's equivalent identifier) **before** Round N+1 begins.
+
+The loop MUST NOT proceed past a regression without a tracking entry. The entry MUST record the symptom, the round in which it was found, and the diff that introduced it. The verdict block's `Regressions logged` field MUST list it.
+
+---
+
+### 28.7 Termination Rules
+
+**28.7.1 Duplicate Stop**
+If the identical error hash, test failure, or syntax breakdown occurs in **two consecutive rounds**, the loop MUST freeze immediately. The Reviewer sends a single operator question describing the repeated failure. The loop MUST NOT advance to the next round until the operator responds.
+
+**28.7.2 3-Round Pivot**
+If the codebase is still in a failing state after **3 gated rounds**, the current approach is presumed wrong, not merely incomplete.
+1. The Architect MUST produce a new Phase 1 interpretation of the task.
+2. The operator reviews it and responds `APPROVED`, `REVISE`, or `DENIED`.
+3. On `APPROVED`, the previous work is discarded (reverted via clean git operations) and the loop restarts at Round 1.
+
+The Pivot does not reset the hard stop for the task's session; the operator MAY authorise a fresh loop in a later session.
+
+**28.7.3 Hard Stop**
+Round 5 is the absolute limit. There are no exceptions. If the codebase is still failing at Round 5, the Reviewer MUST escalate to the operator with a full failure summary: every round's verdict block, all RULE-IDs hit, all regressions logged, and the Reviewer's assessment of root cause.
+
+---
+
+### 28.8 Learned Rules Protocol
+
+- Any agent MAY propose a new review rule by appending a line to a `PROPOSED RULES` block in the session log, stating the rule, its suggested severity, and the round evidence that motivated it.
+- The operator approves or rejects each proposal individually.
+- Only after operator approval is the rule added to `REVIEW.md` §4 with the next RULE-ID and approval date.
+- Agents MUST NOT self-amend `REVIEW.md`. An unapproved edit to `REVIEW.md` is a UAC event.
+
+This makes the review rule set an adaptive governance specification (§23): rules emerge from observed failures, but every rule passes through a human gate.
+
+---
+
+### 28.9 Session Telemetry
+
+When a review loop runs, the SESSION_LOG entry MUST record:
+
+| Field | Type | Content |
+|---|---|---|
+| `review_rounds` | integer | Number of rounds executed (including rounds after a Pivot) |
+| `pivot_fired` | boolean | Whether the 3-Round Pivot fired |
+| `rule_hits` | list | RULE-IDs and bug classes triggered across all rounds |
+
+These fields extend §19.8 and feed the telemetry-driven evolution of `REVIEW.md`: a rule that never fires is a candidate for retirement; a bug class that fires repeatedly is a candidate for a new Learned Rule or Spec template change.
+
+---
+
+### 28.10 Cost Control
+
+- The review loop MUST be invoked for tasks whose Confidence Score is **YELLOW or higher (≥75)** and which produce code changes. (Tasks below 75 are blocked by the Clarification Gate before any loop begins.)
+- A **GREEN** task (Confidence ≥90) with **no applicable RULE-ID** MAY skip the loop, but only with the Reviewer's written waiver recorded in the session log.
+- Round caps (§28.5) are also cost caps: no loop may exceed five Builder + Reviewer cycles per task per session.
+
+---
+
+*Section 28 authored: Donald Moskaluk, AtMyBoat.com, AAO v2.5, 2026-10-31 — drafted by Claude Opus at operator direction.*
+
+---
+
+*AAO Specification v2.5 | © 2026 Donald Moskaluk | AtMyBoat.com*
 *License: Apache 2.0*
+*v2.5 adds Section 28: Review Loop & Quality Gate — multi-agent review loop, test immutability contract, operator-gated rounds, Pivot protocol, Duplicate Stop, Learned Rules Bank, session telemetry*
 *v2.4 adds Section 27: TokenEconomizer Integration — experience-driven cost control companion; micro-skills, tool pruning, failure-loop intervention; installation, configuration, AAO compliance checklist addition*
 *v2.3 adds §26.9: Sonnet Delegation Rule — OUTPUT TYPE pre-declarations, Gemini documentation ownership, doc review output type, enforcement mechanisms (pre-declaration trap, operator brake phrase, three-strike pause)*
 *v2.2 adds Section 26: Claude Code Skill-Based Invocation Pattern — standard skills for AAO methodology and multi-model orchestration; skill file format, installation guide, compliance classification*
